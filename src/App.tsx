@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, RotateCcw, Search } from 'lucide-react';
+import { Plus, RotateCcw, Search, Share2, X } from 'lucide-react';
 import { AddFigureModal } from './components/AddFigureModal';
 import { CartDrawer } from './components/CartDrawer';
 import { DisplayShowcaseSection } from './components/DisplayShowcaseSection';
@@ -9,6 +9,7 @@ import { Header } from './components/Header';
 import { LightboxModal } from './components/LightboxModal';
 import { OfflineStoreSection } from './components/OfflineStoreSection';
 import { OrderConfirmationModal } from './components/OrderConfirmationModal';
+import { ShareDeployModal } from './components/ShareDeployModal';
 import { SpotlightHero } from './components/SpotlightHero';
 import { ThemeCustomizer } from './components/ThemeCustomizer';
 import {
@@ -32,6 +33,7 @@ import {
   LightboxTarget,
   OfflineStoreInfo,
   PhotoSlotValue,
+  SiteSnapshot,
   SortOptionKey,
   ThemeMode,
   ThemeSettings,
@@ -39,8 +41,16 @@ import {
 } from './types/figure';
 import {
   createPhotoSlotFromFile,
+  fileToPersistentDataUrl,
   revokePhotoSlotUrl,
 } from './utils/imageHelpers';
+import {
+  buildPersistentSnapshot,
+  decodeSnapshotFromUrlHash,
+  fetchStaticSiteSnapshot,
+  loadSnapshotFromIndexedDB,
+  saveSnapshotToIndexedDB,
+} from './utils/siteSnapshot';
 import {
   applyThemeToDocument,
   DEFAULT_THEME_SETTINGS,
@@ -147,6 +157,11 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeSettings>(() => loadStoredTheme());
   const [isThemeOpen, setIsThemeOpen] = useState(false);
 
+  // Persistence & Share Link
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [loadedFromShareLink, setLoadedFromShareLink] = useState(false);
+
   const t = UI_COPY[lang];
 
   useEffect(() => {
@@ -174,21 +189,129 @@ export default function App() {
   latestShowcaseRef.current = showcaseSlots;
   latestStorePhotoRef.current = storePhoto;
 
+  const revokeAllCurrentBlobUrls = () => {
+    latestProductsRef.current.forEach((prod) => {
+      revokePhotoSlotUrl(prod.mainPhoto);
+      revokePhotoSlotUrl(prod.detailPhotos.headSculpt);
+      revokePhotoSlotUrl(prod.detailPhotos.equipment);
+      revokePhotoSlotUrl(prod.detailPhotos.basePaint);
+      revokePhotoSlotUrl(prod.boxPhoto);
+    });
+    latestShowcaseRef.current.forEach((slot) => {
+      revokePhotoSlotUrl(slot.photo);
+    });
+    revokePhotoSlotUrl(latestStorePhotoRef.current);
+  };
+
   useEffect(() => {
     return () => {
-      latestProductsRef.current.forEach((prod) => {
-        revokePhotoSlotUrl(prod.mainPhoto);
-        revokePhotoSlotUrl(prod.detailPhotos.headSculpt);
-        revokePhotoSlotUrl(prod.detailPhotos.equipment);
-        revokePhotoSlotUrl(prod.detailPhotos.basePaint);
-        revokePhotoSlotUrl(prod.boxPhoto);
-      });
-      latestShowcaseRef.current.forEach((slot) => {
-        revokePhotoSlotUrl(slot.photo);
-      });
-      revokePhotoSlotUrl(latestStorePhotoRef.current);
+      revokeAllCurrentBlobUrls();
     };
   }, []);
+
+  const applyImportedSnapshot = (
+    snapshot: SiteSnapshot,
+    fromShareLink = false
+  ) => {
+    revokeAllCurrentBlobUrls();
+    if (snapshot.products.length > 0) {
+      setProducts(snapshot.products);
+    }
+    if (snapshot.showcaseSlots.length > 0) {
+      setShowcaseSlots(snapshot.showcaseSlots);
+    }
+    if (snapshot.storeInfo) {
+      setStoreInfo(snapshot.storeInfo);
+      try {
+        window.localStorage.setItem(
+          STORE_INFO_STORAGE_KEY,
+          JSON.stringify(snapshot.storeInfo)
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    setStorePhoto(snapshot.storePhoto ?? null);
+    if (snapshot.theme) {
+      setTheme(snapshot.theme);
+      try {
+        window.localStorage.setItem(
+          THEME_STORAGE_KEY,
+          JSON.stringify(snapshot.theme)
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    if (fromShareLink) {
+      setLoadedFromShareLink(true);
+    }
+  };
+
+  // Startup Hydration: URL #share= -> IndexedDB -> ./site-data.json -> defaults
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrate() {
+      try {
+        const hashSnapshot = await decodeSnapshotFromUrlHash(
+          window.location.hash
+        );
+        if (cancelled) return;
+        if (hashSnapshot) {
+          applyImportedSnapshot(hashSnapshot, true);
+          return;
+        }
+
+        const idbSnapshot = await loadSnapshotFromIndexedDB();
+        if (cancelled) return;
+        if (idbSnapshot) {
+          applyImportedSnapshot(idbSnapshot, false);
+          return;
+        }
+
+        const staticSnapshot = await fetchStaticSiteSnapshot();
+        if (cancelled) return;
+        if (staticSnapshot) {
+          applyImportedSnapshot(staticSnapshot, false);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsHydrated(true);
+        }
+      }
+    }
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Debounced auto-save to IndexedDB whenever store data or photos change
+  useEffect(() => {
+    if (!isHydrated) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const snapshot = await buildPersistentSnapshot({
+          products,
+          showcaseSlots,
+          storeInfo,
+          storePhoto,
+          theme,
+        });
+        if (!cancelled) {
+          await saveSnapshotToIndexedDB(snapshot);
+        }
+      })();
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isHydrated, products, showcaseSlots, storeInfo, storePhoto, theme]);
 
   const spotlightProduct = products[0];
 
@@ -320,6 +443,17 @@ export default function App() {
     setCompletedOrder(order);
   };
 
+  const patchLightboxPhotoUrlIfMatching = (
+    tempUrl: string,
+    persistentUrl: string
+  ) => {
+    setLightboxTarget((prev) =>
+      prev && prev.photo.url === tempUrl
+        ? { ...prev, photo: { ...prev.photo, url: persistentUrl } }
+        : prev
+    );
+  };
+
   // Product photo upload handlers
   const handleUploadProductMain = (
     productId: string,
@@ -336,6 +470,22 @@ export default function App() {
         p.id === productId ? { ...p, mainPhoto: createdPhoto } : p
       )
     );
+    void fileToPersistentDataUrl(file).then((dataUrl) => {
+      let upgraded = false;
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId || p.mainPhoto?.url !== createdPhoto.url) {
+            return p;
+          }
+          upgraded = true;
+          return { ...p, mainPhoto: { ...p.mainPhoto, url: dataUrl } };
+        })
+      );
+      patchLightboxPhotoUrlIfMatching(createdPhoto.url, dataUrl);
+      if (upgraded && createdPhoto.url.startsWith('blob:')) {
+        URL.revokeObjectURL(createdPhoto.url);
+      }
+    });
     return createdPhoto;
   };
 
@@ -389,6 +539,29 @@ export default function App() {
           : p
       )
     );
+    void fileToPersistentDataUrl(file).then((dataUrl) => {
+      let upgraded = false;
+      setProducts((prev) =>
+        prev.map((p) => {
+          const cur = p.detailPhotos[key];
+          if (p.id !== productId || cur?.url !== createdPhoto.url) {
+            return p;
+          }
+          upgraded = true;
+          return {
+            ...p,
+            detailPhotos: {
+              ...p.detailPhotos,
+              [key]: { ...cur, url: dataUrl },
+            },
+          };
+        })
+      );
+      patchLightboxPhotoUrlIfMatching(createdPhoto.url, dataUrl);
+      if (upgraded && createdPhoto.url.startsWith('blob:')) {
+        URL.revokeObjectURL(createdPhoto.url);
+      }
+    });
     return createdPhoto;
   };
 
@@ -426,6 +599,22 @@ export default function App() {
         p.id === productId ? { ...p, boxPhoto: createdPhoto } : p
       )
     );
+    void fileToPersistentDataUrl(file).then((dataUrl) => {
+      let upgraded = false;
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId || p.boxPhoto?.url !== createdPhoto.url) {
+            return p;
+          }
+          upgraded = true;
+          return { ...p, boxPhoto: { ...p.boxPhoto, url: dataUrl } };
+        })
+      );
+      patchLightboxPhotoUrlIfMatching(createdPhoto.url, dataUrl);
+      if (upgraded && createdPhoto.url.startsWith('blob:')) {
+        URL.revokeObjectURL(createdPhoto.url);
+      }
+    });
     return createdPhoto;
   };
 
@@ -450,6 +639,22 @@ export default function App() {
     setShowcaseSlots((prev) =>
       prev.map((s) => (s.id === slotId ? { ...s, photo: createdPhoto } : s))
     );
+    void fileToPersistentDataUrl(file).then((dataUrl) => {
+      let upgraded = false;
+      setShowcaseSlots((prev) =>
+        prev.map((s) => {
+          if (s.id !== slotId || s.photo?.url !== createdPhoto.url) {
+            return s;
+          }
+          upgraded = true;
+          return { ...s, photo: { ...s.photo, url: dataUrl } };
+        })
+      );
+      patchLightboxPhotoUrlIfMatching(createdPhoto.url, dataUrl);
+      if (upgraded && createdPhoto.url.startsWith('blob:')) {
+        URL.revokeObjectURL(createdPhoto.url);
+      }
+    });
     return createdPhoto;
   };
 
@@ -577,6 +782,18 @@ export default function App() {
       storePhoto?.fitMode ?? 'cover'
     );
     setStorePhoto(createdPhoto);
+    void fileToPersistentDataUrl(file).then((dataUrl) => {
+      let upgraded = false;
+      setStorePhoto((prev) => {
+        if (!prev || prev.url !== createdPhoto.url) return prev;
+        upgraded = true;
+        return { ...prev, url: dataUrl };
+      });
+      patchLightboxPhotoUrlIfMatching(createdPhoto.url, dataUrl);
+      if (upgraded && createdPhoto.url.startsWith('blob:')) {
+        URL.revokeObjectURL(createdPhoto.url);
+      }
+    });
     return createdPhoto;
   };
 
@@ -687,6 +904,22 @@ export default function App() {
     setTheme(DEFAULT_THEME_SETTINGS);
   };
 
+  const handlePrepareSnapshot = () =>
+    buildPersistentSnapshot({
+      products,
+      showcaseSlots,
+      storeInfo,
+      storePhoto,
+      theme,
+    });
+
+  const handleImportSnapshot = (snapshot: SiteSnapshot) => {
+    applyImportedSnapshot(snapshot, false);
+    setActiveDetailId(null);
+    setLightboxTarget(null);
+    setLoadedFromShareLink(false);
+  };
+
   return (
     <div className="min-h-screen bg-[#F6F5F1] text-[#141416] transition-colors duration-200 dark:bg-[#0B0C0E] dark:text-[#F4F4F5]">
       <Header
@@ -696,7 +929,43 @@ export default function App() {
         onOpenCart={() => setIsCartOpen(true)}
         accentColor={theme.accentColor}
         onOpenTheme={() => setIsThemeOpen(true)}
+        onOpenShare={() => setIsShareModalOpen(true)}
       />
+
+      {loadedFromShareLink && (
+        <div className="border-b border-[#E2E0D8] bg-white px-5 py-2.5 dark:border-[#272A30] dark:bg-[#14161A]">
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-[#141416] dark:text-[#F4F4F5]">
+              <Share2
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: 'var(--accent-text)' }}
+              />
+              <span>{t.shareLoadedFromLinkBanner}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(true)}
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-fg)',
+                }}
+                className="rounded-md px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-90 cursor-pointer"
+              >
+                {t.shareBtnLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoadedFromShareLink(false)}
+                aria-label={t.doneBtn}
+                className="flex h-7 w-7 items-center justify-center rounded-md text-[#52525B] hover:bg-[#F6F5F1] hover:text-[#141416] dark:text-[#A1A1AA] dark:hover:bg-[#1C1F24] dark:hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main>
         {spotlightProduct && (
@@ -1124,6 +1393,15 @@ export default function App() {
         onSelectPreset={handleSelectThemePreset}
         onSelectCustomColor={handleSelectCustomAccent}
         onResetTheme={handleResetTheme}
+      />
+
+      <ShareDeployModal
+        isOpen={isShareModalOpen}
+        lang={lang}
+        filledPhotosCount={filledSlotsCount}
+        onClose={() => setIsShareModalOpen(false)}
+        onPrepareSnapshot={handlePrepareSnapshot}
+        onImportSnapshot={handleImportSnapshot}
       />
     </div>
   );

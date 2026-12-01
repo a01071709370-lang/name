@@ -121,3 +121,13 @@ export interface LightboxTarget {
   onRemove: () => void;
   onToggleFit: () => void;
 }
+
+export interface SiteSnapshot {
+  version: 1;
+  savedAt: string;
+  products: FigureProduct[];
+  showcaseSlots: DisplayShowcaseSlot[];
+  storeInfo: OfflineStoreInfo;
+  storePhoto: PhotoSlotValue | null;
+  theme?: ThemeSettings;
+}

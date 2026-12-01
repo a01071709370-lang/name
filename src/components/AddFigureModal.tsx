@@ -16,6 +16,7 @@ import {
 } from '../types/figure';
 import {
   createPhotoSlotFromFile,
+  fileToPersistentDataUrl,
   revokePhotoSlotUrl,
 } from '../utils/imageHelpers';
 import { ImageUploadSlot } from './ImageUploadSlot';
@@ -235,11 +236,28 @@ export function AddFigureModal({
                   }
                   lang={lang}
                   slotTitle={t.fieldOptionalPhoto}
-                  onUpload={(file) =>
-                    setDraftPhoto((prev) =>
-                      createPhotoSlotFromFile(file, prev?.url)
-                    )
-                  }
+                  onUpload={(file) => {
+                    let createdUrl = '';
+                    setDraftPhoto((prev) => {
+                      const created = createPhotoSlotFromFile(
+                        file,
+                        prev?.url,
+                        prev?.fitMode ?? 'cover'
+                      );
+                      createdUrl = created.url;
+                      return created;
+                    });
+                    void fileToPersistentDataUrl(file).then((dataUrl) => {
+                      if (!createdUrl) return;
+                      setDraftPhoto((prev) => {
+                        if (!prev || prev.url !== createdUrl) return prev;
+                        if (createdUrl.startsWith('blob:')) {
+                          URL.revokeObjectURL(createdUrl);
+                        }
+                        return { ...prev, url: dataUrl };
+                      });
+                    });
+                  }}
                   onRemove={() => {
                     revokePhotoSlotUrl(draftPhoto);
                     setDraftPhoto(null);

@@ -260,6 +260,32 @@ export const UI_COPY = {
     themeCustomLabel: '자유 색상 선택',
     themeResetBtn: '미쿠 기본 테마 복원',
     themeRinAltLabel: '레몬 (#FFE211)',
+    // Share & Deploy with Photos
+    shareBtnLabel: '공유·배포',
+    shareModalTitle: '사진 포함 공유 링크 & GitHub Pages 배포',
+    shareModalSubtitle:
+      '업로드한 사진은 현재 브라우저에 자동 저장되며, 링크로 공유하거나 GitHub Pages 배포용 파일로 저장할 수 있습니다.',
+    shareAutoSavedBadge: '이 브라우저에 자동 저장됨',
+    sharePhotoCountLabel: (n: number) => `현재 포함된 사진 ${n}장`,
+    shareLinkSectionTitle: '1. 사진 포함 공유 링크 만들기',
+    shareLinkSectionDesc:
+      '현재 올린 사진과 매장·테마 설정을 링크 주소(#share=...)에 직접 담아 복사합니다. 링크를 연 사람에게도 사진이 바로 보입니다.',
+    shareCopyLinkBtn: '사진 포함 링크 복사',
+    shareGeneratingBtn: '링크 생성 중...',
+    shareCopiedBtn: '링크가 복사되었습니다',
+    shareUrlSizeInfo: (chars: number) =>
+      `생성된 링크 길이: ${(chars / 1024).toFixed(1)} KB`,
+    shareUrlTooLongWarn:
+      '사진이 많아 링크 길이가 큽니다. 메신저에서 링크가 잘릴 경우 아래 site-data.json 파일로 GitHub Pages에 배포하세요.',
+    shareDeploySectionTitle: '2. GitHub Pages 기본 링크에 사진 영구 포함하기',
+    shareDeploySectionDesc:
+      '저장된 파일을 프로젝트의 public/site-data.json 위치에 넣고 GitHub에 푸시하면, 기본 주소로 접속하는 모든 사람에게 내 사진이 바로 보입니다.',
+    shareDownloadJsonBtn: 'site-data.json 다운로드',
+    shareImportJsonBtn: 'site-data.json 불러오기',
+    shareImportedNotice: 'site-data.json 데이터를 성공적으로 불러왔습니다.',
+    shareInvalidJsonError: '올바른 site-data.json 파일이 아닙니다.',
+    shareLoadedFromLinkBanner:
+      '공유 링크에 포함된 사진과 설정을 불러왔습니다. 이 브라우저에도 저장하려면 아래 버튼으로 보관할 수 있습니다.',
   },
   en: {
     brand: 'VOCALOID Archive',
@@ -466,5 +492,31 @@ export const UI_COPY = {
     themeCustomLabel: 'Custom Color Picker',
     themeResetBtn: 'Reset to Miku Default',
     themeRinAltLabel: 'Lemon (#FFE211)',
+    // Share & Deploy with Photos
+    shareBtnLabel: 'Share / Deploy',
+    shareModalTitle: 'Share Link & GitHub Pages Photo Bundle',
+    shareModalSubtitle:
+      'Uploaded photos auto-save in your browser and can be embedded into a shareable link or exported for GitHub Pages.',
+    shareAutoSavedBadge: 'Auto-saved in this browser',
+    sharePhotoCountLabel: (n: number) => `${n} photo(s) currently included`,
+    shareLinkSectionTitle: '1. Copy Shareable Link with Photos',
+    shareLinkSectionDesc:
+      'Compresses your uploaded photos, store info, and theme directly into the URL (#share=...) so anyone opening the link sees them immediately.',
+    shareCopyLinkBtn: 'Copy Link with Photos',
+    shareGeneratingBtn: 'Generating link...',
+    shareCopiedBtn: 'Share link copied',
+    shareUrlSizeInfo: (chars: number) =>
+      `Generated link size: ${(chars / 1024).toFixed(1)} KB`,
+    shareUrlTooLongWarn:
+      'Many photos make this URL very long; if messengers truncate it, use site-data.json below for GitHub Pages.',
+    shareDeploySectionTitle: '2. Bake Photos into GitHub Pages URL',
+    shareDeploySectionDesc:
+      'Save the downloaded file as public/site-data.json in your repository and push to GitHub so every visitor to your GitHub Pages link sees your photos automatically.',
+    shareDownloadJsonBtn: 'Download site-data.json',
+    shareImportJsonBtn: 'Import site-data.json',
+    shareImportedNotice: 'Imported site-data.json successfully.',
+    shareInvalidJsonError: 'Invalid site-data.json file format.',
+    shareLoadedFromLinkBanner:
+      'Loaded photos and store settings from the shared link.',
   },
 };

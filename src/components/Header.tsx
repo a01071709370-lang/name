@@ -1,5 +1,5 @@
 import React from 'react';
-import { Palette, ShoppingBag } from 'lucide-react';
+import { Palette, Share2, ShoppingBag } from 'lucide-react';
 import { UI_COPY } from '../i18n/translations';
 import { Language } from '../types/figure';
 
@@ -10,6 +10,7 @@ interface HeaderProps {
   onOpenCart: () => void;
   accentColor: string;
   onOpenTheme: () => void;
+  onOpenShare: () => void;
 }
 
 export function Header({
@@ -19,6 +20,7 @@ export function Header({
   onOpenCart,
   accentColor,
   onOpenTheme,
+  onOpenShare,
 }: HeaderProps) {
   const t = UI_COPY[lang];
 
@@ -34,7 +36,7 @@ export function Header({
 
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-[#52525B] dark:text-[#A1A1AA]"
+          className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#52525B] dark:text-[#A1A1AA]"
         >
           <a
             href="#spotlight"
@@ -110,6 +112,17 @@ export function Header({
               EN
             </button>
           </div>
+
+          {/* Share & Deploy with Photos Button */}
+          <button
+            type="button"
+            onClick={onOpenShare}
+            aria-label={t.shareBtnLabel}
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#D4D2CA] bg-white px-2.5 text-xs font-medium text-[#141416] transition-colors hover:border-[#141416] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap shrink-0 cursor-pointer sm:px-3 dark:border-[#272A30] dark:bg-[#14161A] dark:text-[#F4F4F5] dark:hover:border-white/40"
+          >
+            <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-text)' }} />
+            <span className="hidden sm:inline">{t.shareBtnLabel}</span>
+          </button>
 
           {/* Theme Customizer Button */}
           <button
