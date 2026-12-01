@@ -5,8 +5,16 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(({command}) => {
+  const envBase = process.env.VITE_BASE_PATH;
+  const normalizedBase =
+    envBase !== undefined
+      ? envBase === '' || envBase === '/'
+        ? '/'
+        : `${envBase.replace(/\/+$/, '')}/`
+      : './';
+
   return {
-    base: command === 'build' ? (process.env.VITE_BASE_PATH || './') : '/',
+    base: command === 'build' ? normalizedBase : '/',
     plugins: [
       react(),
       tailwindcss(),
@@ -25,6 +33,11 @@ export default defineConfig(({command}) => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          const indexHtml = path.join(distDir, 'index.html');
+          const notFoundHtml = path.join(distDir, '404.html');
+          if (fs.existsSync(indexHtml)) {
+            fs.copyFileSync(indexHtml, notFoundHtml);
           }
         },
       },
